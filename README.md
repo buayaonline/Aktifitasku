@@ -2,19 +2,31 @@
 ## Pencatat aktivitas untuk data pengisian timesheet
 
 
-1. buat folder C:\aktifitasku
-2. copy aktifitasku-v1.0.yymmdd.ps1 ke C:\aktifitasku
-3. buka PowerShell prompt
-4. jalankan perintah 
+### Cara Menjalankan (Direkomendasikan)
 
-    *Unblock-File -Path "C:\aktifitasku\aktifitasku-v1.0.yymmdd.ps1"*
+1. Buat atau pilih folder di mana saja (misalnya `C:\aktifitasku` atau `D:\Tools\aktifitasku`).
+2. Copy file `aktifitasku-v2.0.yymmdd.ps1` (versi terbaru), `aktifitasku.bat`, dan `RekapTimesheet.ps1` ke folder tersebut.
+3. Klik ganda `aktifitasku.bat` (atau jalankan `aktifitasku.bat` dari Command Prompt / PowerShell) tanpa perlu menjalankan `Unblock-File` atau mengubah `ExecutionPolicy`.
 
-5. jalankan script dengan perintah
+### Cara Manual via PowerShell
 
-    *C:\aktifitasku\aktifitasku-v1.0.yymmdd.ps1*
+Jika ingin menjalankan file `.ps1` secara langsung:
 
-Aplikasi akan berjalan di Terminal dan setiap 15 menit, sebuah popup dialog akan tampil.
-File hasilnya (ActivityLog.csv) akan disimpan di folder C:\aktifitasku
+1. Buka PowerShell prompt di folder tempat skrip disimpan.
+2. Jalankan perintah:
+
+    *Unblock-File -Path ".\aktifitasku-v2.0.yymmdd.ps1"*
+
+3. Jalankan skrip:
+
+    *.\aktifitasku-v2.0.yymmdd.ps1*
+
+Aplikasi akan berjalan di Terminal dan System Tray; setiap 15 menit, sebuah popup dialog akan tampil.
+File hasilnya (`ActivityLog.csv`) otomatis disimpan di folder yang sama dengan lokasi skrip berada.
+
+### Rekap Timesheet
+
+Untuk membuat rekap rentang waktu per aktivitas, jalankan `RekapTimesheet.ps1` dari folder yang sama (`.\RekapTimesheet.ps1`). Hasil rekap disimpan ke `RekapActivityLog.csv` di folder tersebut dan ditampilkan dalam tabel interaktif.
 
 ***Gambar 1***
 
