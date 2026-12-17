@@ -30,10 +30,9 @@ Klik kanan ikon **Aktifitasku** di System Tray lalu pilih **Buka Rekap Timesheet
 
 ***Gambar 1***
 
-<img width="1174" height="383" alt="Gambar 1" src="https://github.com/user-attachments/assets/0cd38c48-2347-41e2-9eac-f9fa80193aea" />
-
+<img width="855" height="300" alt="image" src="https://github.com/user-attachments/assets/fe1e493f-7bfa-4dd4-b359-27c34a8e1def" />
 
 ***Gambar 2***
+<img width="717" height="387" alt="image" src="https://github.com/user-attachments/assets/e0c0be8b-6f6a-4c06-bf1b-0eb850f7cd1e" />
 
-<img width="725" height="284" alt="Gambar 2" src="https://github.com/user-attachments/assets/51f8e331-4757-4192-bbe5-7be576726573" />
 
