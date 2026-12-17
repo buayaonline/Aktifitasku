@@ -7,12 +7,18 @@ $sembunyikanTerminal = $false
 $scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 if ([string]::IsNullOrWhiteSpace($scriptDir)) { $scriptDir = (Get-Location).Path }
 $logFile = Join-Path -Path $scriptDir -ChildPath "ActivityLog.csv"
+$rekapFile = Join-Path -Path $scriptDir -ChildPath "RekapActivityLog.csv"
 $global:history = @()
 $global:kategoriHistory = @()
 $script:lastLoggedDate = $null
 $script:popupTerbuka = $false
 $script:timerDijeda = $false
 $script:terminalTersembunyi = $sembunyikanTerminal
+$script:rekapForm = $null
+$script:rekapGrid = $null
+$script:rekapSearchBox = $null
+$script:rekapStatusLabel = $null
+$script:rekapRows = @()
 
 # Membuat file CSV beserta header-nya jika belum ada atau kosong (4 Kolom)
 if (-Not (Test-Path $logFile) -or (Get-Item $logFile).Length -eq 0) {
@@ -198,6 +204,246 @@ function Tampilkan-Popup {
     }
 }
 
+function Buat-DataRekap {
+    if (-Not (Test-Path $logFile)) {
+        return @()
+    }
+
+    $rawData = @(Import-Csv -Path $logFile -ErrorAction SilentlyContinue | Where-Object {
+        $_.Tanggal -match "^\d{4}-\d{2}-\d{2}$" -and
+        $_.Kegiatan -notmatch "--- Ganti Hari ---"
+    })
+
+    $sortedData = @($rawData | Sort-Object -Property Tanggal, Waktu)
+    $rekapList = New-Object System.Collections.ArrayList
+    $lastItem = $null
+
+    foreach ($row in $sortedData) {
+        if ($null -eq $lastItem) {
+            $lastItem = [PSCustomObject]@{
+                Tanggal     = $row.Tanggal
+                'Jam Mulai' = $row.Waktu
+                'Jam Akhir' = $row.Waktu
+                Kategori    = $row.Kategori
+                Kegiatan    = $row.Kegiatan
+            }
+        } else {
+            if ($row.Tanggal -eq $lastItem.Tanggal -and $row.Kategori -eq $lastItem.Kategori -and $row.Kegiatan -eq $lastItem.Kegiatan) {
+                $lastItem.'Jam Akhir' = $row.Waktu
+            } else {
+                [void]$rekapList.Add($lastItem)
+                $lastItem = [PSCustomObject]@{
+                    Tanggal     = $row.Tanggal
+                    'Jam Mulai' = $row.Waktu
+                    'Jam Akhir' = $row.Waktu
+                    Kategori    = $row.Kategori
+                    Kegiatan    = $row.Kegiatan
+                }
+            }
+        }
+    }
+
+    if ($null -ne $lastItem) {
+        [void]$rekapList.Add($lastItem)
+    }
+
+    $rekapSorted = @($rekapList.ToArray() | Sort-Object -Property Tanggal, 'Jam Mulai' -Descending)
+    $rekapDenganSeparator = New-Object System.Collections.ArrayList
+    $tanggalSebelumnya = $null
+
+    foreach ($baris in $rekapSorted) {
+        if ($null -ne $tanggalSebelumnya -and $baris.Tanggal -ne $tanggalSebelumnya) {
+            [void]$rekapDenganSeparator.Add([PSCustomObject]@{
+                Tanggal     = "----------"
+                'Jam Mulai' = "----------"
+                'Jam Akhir' = "----------"
+                Kategori    = "----------"
+                Kegiatan    = "--- Ganti Hari ---"
+            })
+        }
+        [void]$rekapDenganSeparator.Add($baris)
+        $tanggalSebelumnya = $baris.Tanggal
+    }
+
+    $hasil = @($rekapDenganSeparator.ToArray())
+    if ($hasil.Count -gt 0) {
+        $hasil | Export-Csv -Path $rekapFile -NoTypeInformation -Encoding utf8
+    } else {
+        "Tanggal,Jam Mulai,Jam Akhir,Kategori,Kegiatan" | Out-File -FilePath $rekapFile -Encoding utf8
+    }
+
+    return ,$hasil
+}
+
+function Isi-GridRekap {
+    if ($null -eq $script:rekapGrid -or $script:rekapGrid.IsDisposed) { return }
+    $script:rekapGrid.Rows.Clear()
+
+    $keyword = ""
+    if ($null -ne $script:rekapSearchBox -and -not $script:rekapSearchBox.IsDisposed) {
+        $keyword = $script:rekapSearchBox.Text.Trim()
+    }
+
+    $jumlahData = 0
+    foreach ($r in $script:rekapRows) {
+        $isSeparator = ($r.Kegiatan -eq "--- Ganti Hari ---")
+        if (-not [string]::IsNullOrEmpty($keyword)) {
+            if ($isSeparator) { continue }
+            $cocokTanggal = $r.Tanggal -and ($r.Tanggal.IndexOf($keyword, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
+            $cocokKategori = $r.Kategori -and ($r.Kategori.IndexOf($keyword, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
+            $cocokKegiatan = $r.Kegiatan -and ($r.Kegiatan.IndexOf($keyword, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
+            if (-not ($cocokTanggal -or $cocokKategori -or $cocokKegiatan)) { continue }
+        }
+
+        $rowIdx = $script:rekapGrid.Rows.Add($r.Tanggal, $r.'Jam Mulai', $r.'Jam Akhir', $r.Kategori, $r.Kegiatan)
+        if ($isSeparator) {
+            $script:rekapGrid.Rows[$rowIdx].DefaultCellStyle.BackColor = [System.Drawing.Color]::WhiteSmoke
+            $script:rekapGrid.Rows[$rowIdx].DefaultCellStyle.ForeColor = [System.Drawing.Color]::DimGray
+        } else {
+            $jumlahData++
+        }
+    }
+
+    if ($null -ne $script:rekapStatusLabel -and -not $script:rekapStatusLabel.IsDisposed) {
+        $script:rekapStatusLabel.Text = "$jumlahData entri rekap | Disimpan di: $rekapFile"
+    }
+}
+
+function Tampilkan-RekapTimesheet {
+    if (-Not (Test-Path $logFile)) {
+        [System.Windows.Forms.MessageBox]::Show("File ActivityLog.csv belum ditemukan di:`n$logFile", "Rekap Timesheet", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information) | Out-Null
+        return
+    }
+
+    $script:rekapRows = @(Buat-DataRekap)
+
+    if ($null -ne $script:rekapForm -and -not $script:rekapForm.IsDisposed) {
+        Isi-GridRekap
+        if ($script:rekapForm.WindowState -eq [System.Windows.Forms.FormWindowState]::Minimized) {
+            $script:rekapForm.WindowState = [System.Windows.Forms.FormWindowState]::Normal
+        }
+        $script:rekapForm.Activate()
+        return
+    }
+
+    $form = New-Object System.Windows.Forms.Form
+    $form.Text = "Hasil Rekap Timesheet"
+    $form.Size = New-Object System.Drawing.Size(920, 560)
+    $form.MinimumSize = New-Object System.Drawing.Size(700, 400)
+    $form.StartPosition = 'CenterScreen'
+    $uiFont = New-Object System.Drawing.Font("Segoe UI", 10)
+    $form.Font = $uiFont
+
+    $topPanel = New-Object System.Windows.Forms.Panel
+    $topPanel.Dock = 'Top'
+    $topPanel.Height = 46
+    $topPanel.Padding = New-Object System.Windows.Forms.Padding(10, 8, 10, 8)
+
+    $lblCari = New-Object System.Windows.Forms.Label
+    $lblCari.Text = "Cari / Filter:"
+    $lblCari.AutoSize = $true
+    $lblCari.Location = New-Object System.Drawing.Point(10, 14)
+    $topPanel.Controls.Add($lblCari)
+
+    $searchBox = New-Object System.Windows.Forms.TextBox
+    $searchBox.Location = New-Object System.Drawing.Point(100, 10)
+    $searchBox.Size = New-Object System.Drawing.Size(280, 26)
+    $searchBox.Add_TextChanged({ Isi-GridRekap })
+    $topPanel.Controls.Add($searchBox)
+
+    $btnReset = New-Object System.Windows.Forms.Button
+    $btnReset.Text = "Reset"
+    $btnReset.Location = New-Object System.Drawing.Point(390, 9)
+    $btnReset.Size = New-Object System.Drawing.Size(75, 28)
+    $btnReset.Add_Click({ $script:rekapSearchBox.Text = "" })
+    $topPanel.Controls.Add($btnReset)
+
+    $grid = New-Object System.Windows.Forms.DataGridView
+    $grid.Dock = 'Fill'
+    $grid.ReadOnly = $true
+    $grid.AllowUserToAddRows = $false
+    $grid.AllowUserToDeleteRows = $false
+    $grid.AllowUserToResizeRows = $false
+    $grid.RowHeadersVisible = $false
+    $grid.SelectionMode = 'FullRowSelect'
+    $grid.MultiSelect = $true
+    $grid.BackgroundColor = [System.Drawing.Color]::White
+    $grid.BorderStyle = 'Fixed3D'
+    $grid.ClipboardCopyMode = 'EnableAlwaysIncludeHeaderText'
+
+    [void]$grid.Columns.Add("Tanggal", "Tanggal")
+    [void]$grid.Columns.Add("Jam Mulai", "Jam Mulai")
+    [void]$grid.Columns.Add("Jam Akhir", "Jam Akhir")
+    [void]$grid.Columns.Add("Kategori", "Kategori")
+    [void]$grid.Columns.Add("Kegiatan", "Kegiatan")
+    $grid.Columns[0].Width = 100
+    $grid.Columns[1].Width = 85
+    $grid.Columns[2].Width = 85
+    $grid.Columns[3].Width = 150
+    $grid.Columns[4].AutoSizeMode = 'Fill'
+
+    $bottomPanel = New-Object System.Windows.Forms.Panel
+    $bottomPanel.Dock = 'Bottom'
+    $bottomPanel.Height = 48
+
+    $lblStatus = New-Object System.Windows.Forms.Label
+    $lblStatus.Location = New-Object System.Drawing.Point(10, 15)
+    $lblStatus.Size = New-Object System.Drawing.Size(520, 22)
+    $lblStatus.Anchor = 'Top, Left, Right'
+    $bottomPanel.Controls.Add($lblStatus)
+
+    $btnRefresh = New-Object System.Windows.Forms.Button
+    $btnRefresh.Text = "Refresh"
+    $btnRefresh.Size = New-Object System.Drawing.Size(85, 30)
+    $btnRefresh.Location = New-Object System.Drawing.Point(545, 9)
+    $btnRefresh.Anchor = 'Top, Right'
+    $btnRefresh.Add_Click({
+        $script:rekapRows = @(Buat-DataRekap)
+        Isi-GridRekap
+    })
+    $bottomPanel.Controls.Add($btnRefresh)
+
+    $btnBukaCsv = New-Object System.Windows.Forms.Button
+    $btnBukaCsv.Text = "Buka Rekap CSV"
+    $btnBukaCsv.Size = New-Object System.Drawing.Size(130, 30)
+    $btnBukaCsv.Location = New-Object System.Drawing.Point(640, 9)
+    $btnBukaCsv.Anchor = 'Top, Right'
+    $btnBukaCsv.Add_Click({
+        if (Test-Path $rekapFile) {
+            Start-Process -FilePath $rekapFile
+        }
+    })
+    $bottomPanel.Controls.Add($btnBukaCsv)
+
+    $btnTutup = New-Object System.Windows.Forms.Button
+    $btnTutup.Text = "Tutup"
+    $btnTutup.Size = New-Object System.Drawing.Size(85, 30)
+    $btnTutup.Location = New-Object System.Drawing.Point(780, 9)
+    $btnTutup.Anchor = 'Top, Right'
+    $btnTutup.Add_Click({ $script:rekapForm.Close() })
+    $bottomPanel.Controls.Add($btnTutup)
+
+    $form.Controls.Add($grid)
+    $form.Controls.Add($topPanel)
+    $form.Controls.Add($bottomPanel)
+
+    $script:rekapForm = $form
+    $script:rekapGrid = $grid
+    $script:rekapSearchBox = $searchBox
+    $script:rekapStatusLabel = $lblStatus
+
+    $form.Add_FormClosed({
+        $script:rekapForm = $null
+        $script:rekapGrid = $null
+        $script:rekapSearchBox = $null
+        $script:rekapStatusLabel = $null
+    })
+
+    Isi-GridRekap
+    $form.Show()
+    $form.Activate()
+}
+
 Write-Host "======================================================"
 Write-Host " Aplikasi Pencatat Timesheet (v2.0) berjalan..."
 Write-Host " Popup akan muncul setiap $intervalMenit menit."
@@ -218,7 +464,7 @@ $notifyIcon.Visible = $true
 $contextMenu = New-Object System.Windows.Forms.ContextMenuStrip
 $menuCatat = $contextMenu.Items.Add("Catat Aktivitas Sekarang")
 $menuJeda = $contextMenu.Items.Add("Jeda Timer")
-$menuBukaLog = $contextMenu.Items.Add("Buka ActivityLog.csv")
+$menuRekap = $contextMenu.Items.Add("Buka Rekap Timesheet")
 $menuTerminal = $contextMenu.Items.Add($(if ($script:terminalTersembunyi) { "Tampilkan Terminal" } else { "Sembunyikan Terminal" }))
 $contextMenu.Items.Add("-") | Out-Null
 $menuKeluar = $contextMenu.Items.Add("Keluar")
@@ -259,11 +505,7 @@ $menuJeda.Add_Click({
     }
 })
 
-$menuBukaLog.Add_Click({
-    if (Test-Path $logFile) {
-        Start-Process -FilePath $logFile
-    }
-})
+$menuRekap.Add_Click({ Tampilkan-RekapTimesheet })
 
 $menuTerminal.Add_Click({
     $script:terminalTersembunyi = -not $script:terminalTersembunyi
@@ -272,6 +514,10 @@ $menuTerminal.Add_Click({
 })
 
 $menuKeluar.Add_Click({
+    if ($null -ne $script:rekapForm -and -not $script:rekapForm.IsDisposed) {
+        $script:rekapForm.Close()
+        $script:rekapForm.Dispose()
+    }
     $timer.Stop()
     $timer.Dispose()
     $notifyIcon.Visible = $false
@@ -296,6 +542,10 @@ $timer.Start()
 try {
     [System.Windows.Forms.Application]::Run($appContext)
 } finally {
+    if ($null -ne $script:rekapForm -and -not $script:rekapForm.IsDisposed) {
+        $script:rekapForm.Close()
+        $script:rekapForm.Dispose()
+    }
     $timer.Stop()
     $timer.Dispose()
     $notifyIcon.Visible = $false
