@@ -210,7 +210,7 @@ function Buat-DataRekap {
     }
 
     $rawData = @(Import-Csv -Path $logFile -ErrorAction SilentlyContinue | Where-Object {
-        $_.Tanggal -match "^\d{4}-\d{2}-\d{2}$" -and
+        $_.Tanggal -and ($_.Tanggal.Trim() -match "\d{4}-\d{2}-\d{2}") -and
         $_.Kegiatan -notmatch "--- Ganti Hari ---"
     })
 
@@ -219,25 +219,30 @@ function Buat-DataRekap {
     $lastItem = $null
 
     foreach ($row in $sortedData) {
+        $rowTanggal = if ($row.Tanggal) { $row.Tanggal.Trim() } else { "" }
+        $rowWaktu = if ($row.Waktu) { $row.Waktu.Trim() } else { "" }
+        $rowKategori = if ($null -ne $row.Kategori) { [string]$row.Kategori } else { "" }
+        $rowKegiatan = if ($null -ne $row.Kegiatan) { [string]$row.Kegiatan } else { "" }
+
         if ($null -eq $lastItem) {
             $lastItem = [PSCustomObject]@{
-                Tanggal     = $row.Tanggal
-                'Jam Mulai' = $row.Waktu
-                'Jam Akhir' = $row.Waktu
-                Kategori    = $row.Kategori
-                Kegiatan    = $row.Kegiatan
+                Tanggal     = $rowTanggal
+                'Jam Mulai' = $rowWaktu
+                'Jam Akhir' = $rowWaktu
+                Kategori    = $rowKategori
+                Kegiatan    = $rowKegiatan
             }
         } else {
-            if ($row.Tanggal -eq $lastItem.Tanggal -and $row.Kategori -eq $lastItem.Kategori -and $row.Kegiatan -eq $lastItem.Kegiatan) {
-                $lastItem.'Jam Akhir' = $row.Waktu
+            if ($rowTanggal -eq $lastItem.Tanggal -and $rowKategori -eq $lastItem.Kategori -and $rowKegiatan -eq $lastItem.Kegiatan) {
+                $lastItem.'Jam Akhir' = $rowWaktu
             } else {
                 [void]$rekapList.Add($lastItem)
                 $lastItem = [PSCustomObject]@{
-                    Tanggal     = $row.Tanggal
-                    'Jam Mulai' = $row.Waktu
-                    'Jam Akhir' = $row.Waktu
-                    Kategori    = $row.Kategori
-                    Kegiatan    = $row.Kegiatan
+                    Tanggal     = $rowTanggal
+                    'Jam Mulai' = $rowWaktu
+                    'Jam Akhir' = $rowWaktu
+                    Kategori    = $rowKategori
+                    Kegiatan    = $rowKegiatan
                 }
             }
         }
@@ -272,7 +277,7 @@ function Buat-DataRekap {
         "Tanggal,Jam Mulai,Jam Akhir,Kategori,Kegiatan" | Out-File -FilePath $rekapFile -Encoding utf8
     }
 
-    return ,$hasil
+    return $hasil
 }
 
 function Isi-GridRekap {
@@ -286,16 +291,23 @@ function Isi-GridRekap {
 
     $jumlahData = 0
     foreach ($r in $script:rekapRows) {
-        $isSeparator = ($r.Kegiatan -eq "--- Ganti Hari ---")
+        if ($null -eq $r) { continue }
+        $tglStr = [string]$r.Tanggal
+        $mulaiStr = [string]$r.'Jam Mulai'
+        $akhirStr = [string]$r.'Jam Akhir'
+        $katStr = [string]$r.Kategori
+        $kegStr = [string]$r.Kegiatan
+
+        $isSeparator = ($kegStr -eq "--- Ganti Hari ---")
         if (-not [string]::IsNullOrEmpty($keyword)) {
             if ($isSeparator) { continue }
-            $cocokTanggal = $r.Tanggal -and ($r.Tanggal.IndexOf($keyword, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
-            $cocokKategori = $r.Kategori -and ($r.Kategori.IndexOf($keyword, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
-            $cocokKegiatan = $r.Kegiatan -and ($r.Kegiatan.IndexOf($keyword, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
+            $cocokTanggal = $tglStr.IndexOf($keyword, [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+            $cocokKategori = $katStr.IndexOf($keyword, [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+            $cocokKegiatan = $kegStr.IndexOf($keyword, [System.StringComparison]::OrdinalIgnoreCase) -ge 0
             if (-not ($cocokTanggal -or $cocokKategori -or $cocokKegiatan)) { continue }
         }
 
-        $rowIdx = $script:rekapGrid.Rows.Add($r.Tanggal, $r.'Jam Mulai', $r.'Jam Akhir', $r.Kategori, $r.Kegiatan)
+        $rowIdx = $script:rekapGrid.Rows.Add($tglStr, $mulaiStr, $akhirStr, $katStr, $kegStr)
         if ($isSeparator) {
             $script:rekapGrid.Rows[$rowIdx].DefaultCellStyle.BackColor = [System.Drawing.Color]::WhiteSmoke
             $script:rekapGrid.Rows[$rowIdx].DefaultCellStyle.ForeColor = [System.Drawing.Color]::DimGray
