@@ -1,3 +1,11 @@
+<#
+.SYNOPSIS
+    Aktifitasku v2.0 - Pencatat aktivitas untuk data pengisian timesheet.
+.NOTES
+    Author : trims@duck.com
+    GitHub : https://github.com/buayaonline/Aktifitasku
+#>
+
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
@@ -681,6 +689,8 @@ function Tampilkan-RekapTimesheet {
 
 Write-Host "======================================================"
 Write-Host " Aplikasi Pencatat Timesheet (v2.0) berjalan..."
+Write-Host " Author : trims@duck.com"
+Write-Host " GitHub : https://github.com/buayaonline/Aktifitasku"
 Write-Host " Popup akan muncul setiap $intervalMenit menit."
 Write-Host " Log disimpan di: $logFile (Append mode)"
 Write-Host " Ikon aktif di System Tray (klik kanan untuk menu)."
