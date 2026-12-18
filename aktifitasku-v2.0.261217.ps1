@@ -48,7 +48,7 @@ if (-Not (Test-Path $logFile) -or (Get-Item $logFile).Length -eq 0) {
     }
 }
 
-if ($global:kategoriHistory.Count -eq 0) { $global:kategoriHistory = @("bmri", "bsi", "internal", "Istirahat") }
+if ($global:kategoriHistory.Count -eq 0) { $global:kategoriHistory = @("NamaKlien", "internal", "Istirahat") }
 if ($global:history.Count -eq 0) { $global:history = @("Sedang bekerja...") }
 
 # Helper opsional untuk menyembunyikan/menampilkan jendela terminal dari taskbar
