@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Aktifitasku v2.0 - Pencatat aktivitas untuk data pengisian timesheet.
+    Aktifitasku v2.0 - Pencatat aktifitas untuk data pengisian timesheet.
 .NOTES
     Author : trims@duck.com
     GitHub : https://github.com/buayaonline/Aktifitasku
@@ -707,7 +707,7 @@ $notifyIcon.Text = "Aktifitasku v2.0 - Pencatat Timesheet"
 $notifyIcon.Visible = $true
 
 $contextMenu = New-Object System.Windows.Forms.ContextMenuStrip
-$menuCatat = $contextMenu.Items.Add("Catat Aktivitas Sekarang")
+$menuCatat = $contextMenu.Items.Add("Catat Aktifitas Sekarang")
 $menuJeda = $contextMenu.Items.Add("Jeda Timer")
 $menuRekap = $contextMenu.Items.Add("Buka Rekap Timesheet")
 $menuTerminal = $contextMenu.Items.Add($(if ($script:terminalTersembunyi) { "Tampilkan Terminal" } else { "Sembunyikan Terminal" }))

@@ -1,5 +1,5 @@
 # Aktifitasku
-## Pencatat aktivitas untuk data pengisian timesheet
+## Pencatat aktifitas untuk data pengisian timesheet
 
 
 ### Cara Menjalankan (Direkomendasikan)
@@ -26,7 +26,7 @@ File hasilnya (`ActivityLog.csv`) otomatis disimpan di folder yang sama dengan l
 
 ### Rekap Timesheet
 
-Klik kanan ikon **Aktifitasku** di System Tray lalu pilih **Buka Rekap Timesheet** untuk membuat sekaligus melihat tabel rekap rentang waktu per aktivitas (dilengkapi pencarian/filter dan tombol buka `RekapActivityLog.csv`). Fitur ini sudah terintegrasi langsung di `aktifitasku-v2.0.yymmdd.ps1`.
+Klik kanan ikon **Aktifitasku** di System Tray lalu pilih **Buka Rekap Timesheet** untuk membuat sekaligus melihat tabel rekap rentang waktu per aktifitas (dilengkapi pencarian/filter dan tombol buka `RekapActivityLog.csv`). Fitur ini sudah terintegrasi langsung di `aktifitasku-v2.0.yymmdd.ps1`.
 
 ***Gambar 1***
 
