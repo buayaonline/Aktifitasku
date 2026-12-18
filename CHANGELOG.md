@@ -9,6 +9,7 @@ Semua perubahan penting pada proyek **Aktifitasku** dicatat di dokumen ini.
 - **`aktifitasku.bat`**: launcher otomatis yang mendeteksi skrip `aktifitasku-*.ps1` terbaru di folder yang sama dan menjalankannya dengan `-NoProfile -ExecutionPolicy Bypass` tanpa perlu menjalankan `Unblock-File` manual.
 - **Fitur Rekap Timesheet terintegrasi (`Buka Rekap Timesheet`)**: fitur rekap digabungkan langsung ke `aktifitasku-v2.0.261217.ps1` (mengelompokkan rentang `Jam Mulai` - `Jam Akhir`, mengekspor `RekapActivityLog.csv`, serta menampilkannya dalam tabel interaktif `DataGridView` lengkap dengan filter pencarian, tombol *Refresh*, dan *Buka Rekap CSV*).
 - **System Tray (`NotifyIcon`) & `WinForms.Timer`**: menggantikan loop blocking `Start-Sleep` dengan menu klik kanan (*Catat Aktivitas Sekarang*, *Jeda/Lanjutkan Timer*, *Buka Rekap Timesheet*, *Sembunyikan/Tampilkan Terminal*, dan *Keluar*), double-click ikon tray untuk membuka popup langsung, serta opsi `$sembunyikanTerminal`.
+- **Ikon Aplikasi Kustom (Embedded `.ico`)**: menyematkan ikon Aktifitasku multi-resolusi (`16×16`, `32×32`, `48×48`) dalam format Base64 langsung di dalam `aktifitasku-v2.0.261217.ps1` untuk System Tray, jendela popup, dan jendela rekap timesheet.
 
 ### Diubah
 - **Path portabel (`$PSScriptRoot`)**: lokasi `ActivityLog.csv` dan `RekapActivityLog.csv` pada `aktifitasku-v2.0.261217.ps1` tidak lagi hardcoded ke `C:\aktifitasku`, melainkan mengikuti lokasi folder tempat skrip disimpan.
