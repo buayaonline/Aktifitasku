@@ -627,44 +627,52 @@ function Tampilkan-RekapTimesheet {
 
     $bottomPanel = New-Object System.Windows.Forms.Panel
     $bottomPanel.Dock = 'Bottom'
-    $bottomPanel.Height = 48
+    $bottomPanel.Height = 50
+    $bottomPanel.Padding = New-Object System.Windows.Forms.Padding(10, 10, 10, 10)
 
-    $lblStatus = New-Object System.Windows.Forms.Label
-    $lblStatus.Location = New-Object System.Drawing.Point(10, 15)
-    $lblStatus.Size = New-Object System.Drawing.Size(520, 22)
-    $lblStatus.Anchor = 'Top, Left, Right'
-    $bottomPanel.Controls.Add($lblStatus)
+    $buttonFlow = New-Object System.Windows.Forms.FlowLayoutPanel
+    $buttonFlow.Dock = 'Right'
+    $buttonFlow.FlowDirection = 'LeftToRight'
+    $buttonFlow.WrapContents = $false
+    $buttonFlow.AutoSize = $true
+    $buttonFlow.AutoSizeMode = 'GrowAndShrink'
 
     $btnRefresh = New-Object System.Windows.Forms.Button
     $btnRefresh.Text = "Refresh"
     $btnRefresh.Size = New-Object System.Drawing.Size(85, 30)
-    $btnRefresh.Location = New-Object System.Drawing.Point(545, 9)
-    $btnRefresh.Anchor = 'Top, Right'
+    $btnRefresh.Margin = New-Object System.Windows.Forms.Padding(0, 0, 8, 0)
     $btnRefresh.Add_Click({
         $script:rekapRows = @(Buat-DataRekap)
         Isi-GridRekap
     })
-    $bottomPanel.Controls.Add($btnRefresh)
 
     $btnBukaCsv = New-Object System.Windows.Forms.Button
     $btnBukaCsv.Text = "Buka Rekap CSV"
     $btnBukaCsv.Size = New-Object System.Drawing.Size(130, 30)
-    $btnBukaCsv.Location = New-Object System.Drawing.Point(640, 9)
-    $btnBukaCsv.Anchor = 'Top, Right'
+    $btnBukaCsv.Margin = New-Object System.Windows.Forms.Padding(0, 0, 8, 0)
     $btnBukaCsv.Add_Click({
         if (Test-Path $rekapFile) {
             Start-Process -FilePath $rekapFile
         }
     })
-    $bottomPanel.Controls.Add($btnBukaCsv)
 
     $btnTutup = New-Object System.Windows.Forms.Button
     $btnTutup.Text = "Tutup"
     $btnTutup.Size = New-Object System.Drawing.Size(85, 30)
-    $btnTutup.Location = New-Object System.Drawing.Point(780, 9)
-    $btnTutup.Anchor = 'Top, Right'
+    $btnTutup.Margin = New-Object System.Windows.Forms.Padding(0)
     $btnTutup.Add_Click({ $script:rekapForm.Close() })
-    $bottomPanel.Controls.Add($btnTutup)
+
+    $buttonFlow.Controls.Add($btnRefresh)
+    $buttonFlow.Controls.Add($btnBukaCsv)
+    $buttonFlow.Controls.Add($btnTutup)
+
+    $lblStatus = New-Object System.Windows.Forms.Label
+    $lblStatus.Dock = 'Fill'
+    $lblStatus.TextAlign = 'MiddleLeft'
+    $lblStatus.AutoEllipsis = $true
+
+    $bottomPanel.Controls.Add($lblStatus)
+    $bottomPanel.Controls.Add($buttonFlow)
 
     $form.Controls.Add($grid)
     $form.Controls.Add($topPanel)
