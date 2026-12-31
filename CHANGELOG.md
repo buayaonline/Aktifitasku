@@ -2,6 +2,19 @@
 
 Semua perubahan penting pada proyek **Aktifitasku** dicatat di dokumen ini.
 
+## [v2.1.261231] - 2026-12-31
+
+### Ditambahkan
+- **`aktifitasku-v2.1.261231.ps1`**: menggantikan `aktifitasku-v2.0.261217.ps1` dengan fitur pengaturan interval popup langsung dari System Tray.
+- **Submenu `Ubah Interval` di System Tray**: menambahkan pilihan preset cepat (`5`, `10`, `15`, `30`, `60` menit) dengan penanda centang aktif, serta opsi **`Kustom...`** yang membuka dialog input angka (`1`–`1440` menit) dengan validasi.
+- **Persistensi konfigurasi (`config.json`)**: perubahan interval otomatis disimpan ke `config.json` di folder skrip dan dimuat kembali saat aplikasi dijalankan (dengan fallback aman ke default `15` menit jika file tidak ada atau tidak valid).
+
+### Diubah
+- **Pembaruan timer & status tray dinamis**: mengubah interval langsung memperbarui `WinForms.Timer`, tooltip ikon System Tray (`Aktifitasku v2.1 - Interval X menit` / status dijeda), label menu `Ubah Interval (X menit)`, log terminal, dan notifikasi balon saat terminal disembunyikan, tanpa mengganggu status jeda atau popup yang sedang terbuka.
+- **`README.md`**: diperbarui ke referensi `v2.1` dan menambahkan dokumentasi submenu **Ubah Interval** serta file `config.json`.
+
+---
+
 ## [v2.0.261217] - 2026-12-17
 
 ### Ditambahkan

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Aktifitasku v2.0 - Pencatat aktifitas untuk data pengisian timesheet.
+    Aktifitasku v2.1 - Pencatat aktifitas untuk data pengisian timesheet.
 .NOTES
     Author : trims@duck.com
     GitHub : https://github.com/buayaonline/Aktifitasku
@@ -10,16 +10,24 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
 # --- KONFIGURASI ---
-$intervalMenit = 15
+$script:defaultIntervalMenit = 15
+$script:minIntervalMenit = 1
+$script:maxIntervalMenit = 1440
+$script:intervalPresets = @(5, 10, 15, 30, 60)
+$script:intervalMenit = $script:defaultIntervalMenit
+$script:configDimuat = $false
 $sembunyikanTerminal = $false
 $scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 if ([string]::IsNullOrWhiteSpace($scriptDir)) { $scriptDir = (Get-Location).Path }
+$configFile = Join-Path -Path $scriptDir -ChildPath "config.json"
 $logFile = Join-Path -Path $scriptDir -ChildPath "ActivityLog.csv"
 $rekapFile = Join-Path -Path $scriptDir -ChildPath "RekapActivityLog.csv"
 $global:history = @()
 $global:kategoriHistory = @()
 $script:lastLoggedDate = $null
 $script:popupTerbuka = $false
+$script:dialogIntervalTerbuka = $false
+$script:dialogIntervalForm = $null
 $script:timerDijeda = $false
 $script:terminalTersembunyi = $sembunyikanTerminal
 $script:rekapForm = $null
@@ -27,6 +35,60 @@ $script:rekapGrid = $null
 $script:rekapSearchBox = $null
 $script:rekapStatusLabel = $null
 $script:rekapRows = @()
+$script:menuInterval = $null
+$script:menuIntervalPresetItems = @()
+$script:menuIntervalKustom = $null
+
+function Muat-Konfigurasi {
+    $script:intervalMenit = $script:defaultIntervalMenit
+    $script:configDimuat = $false
+
+    if (-not (Test-Path $configFile)) {
+        return
+    }
+
+    try {
+        $rawJson = Get-Content -Path $configFile -Raw -Encoding UTF8 -ErrorAction Stop
+        if ([string]::IsNullOrWhiteSpace($rawJson)) {
+            return
+        }
+        $cfg = $rawJson | ConvertFrom-Json -ErrorAction Stop
+        if ($null -ne $cfg -and $null -ne $cfg.PSObject.Properties['intervalMenit']) {
+            $rawVal = $cfg.intervalMenit
+            $parsed = 0
+            if ($null -ne $rawVal -and [int]::TryParse(
+                [string]$rawVal,
+                [System.Globalization.NumberStyles]::Integer,
+                [System.Globalization.CultureInfo]::InvariantCulture,
+                [ref]$parsed
+            )) {
+                if ($parsed -ge $script:minIntervalMenit -and $parsed -le $script:maxIntervalMenit) {
+                    $script:intervalMenit = $parsed
+                    $script:configDimuat = $true
+                    return
+                }
+            }
+            Write-Host "[PERINGATAN] Nilai intervalMenit di $configFile tidak valid (harus $($script:minIntervalMenit)-$($script:maxIntervalMenit)). Menggunakan default $($script:defaultIntervalMenit) menit."
+        }
+    } catch {
+        Write-Host "[PERINGATAN] Gagal membaca ${configFile}: $($_.Exception.Message). Menggunakan default $($script:defaultIntervalMenit) menit."
+    }
+}
+
+function Simpan-Konfigurasi {
+    try {
+        $cfgObj = [ordered]@{
+            intervalMenit = [int]$script:intervalMenit
+        }
+        $cfgObj | ConvertTo-Json -Depth 2 | Out-File -FilePath $configFile -Encoding utf8 -ErrorAction Stop
+        return $true
+    } catch {
+        Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Gagal menyimpan konfigurasi ke ${configFile}: $($_.Exception.Message)"
+        return $false
+    }
+}
+
+Muat-Konfigurasi
 
 # Membuat file CSV beserta header-nya jika belum ada atau kosong (4 Kolom)
 if (-Not (Test-Path $logFile) -or (Get-Item $logFile).Length -eq 0) {
@@ -695,28 +757,257 @@ function Tampilkan-RekapTimesheet {
     $form.Activate()
 }
 
+function Tampilkan-DialogIntervalKustom {
+    if ($script:dialogIntervalTerbuka) {
+        if ($null -ne $script:dialogIntervalForm -and -not $script:dialogIntervalForm.IsDisposed) {
+            $script:dialogIntervalForm.Activate()
+        }
+        return $null
+    }
+
+    $script:dialogIntervalTerbuka = $true
+    $form = New-Object System.Windows.Forms.Form
+    $uiFont = New-Object System.Drawing.Font("Segoe UI", 10)
+    $hintFont = New-Object System.Drawing.Font("Segoe UI", 8.5)
+    try {
+        $form.Text = "Ubah Interval Popup"
+        $form.ClientSize = New-Object System.Drawing.Size(360, 155)
+        $form.StartPosition = 'CenterScreen'
+        $form.TopMost = $true
+        $form.FormBorderStyle = 'FixedDialog'
+        $form.MaximizeBox = $false
+        $form.MinimizeBox = $false
+        $form.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::Font
+        $form.Font = $uiFont
+        if ($null -ne $script:appIcon) { $form.Icon = $script:appIcon }
+
+        $lblJudul = New-Object System.Windows.Forms.Label
+        $lblJudul.Text = "Masukkan interval popup ($($script:minIntervalMenit) - $($script:maxIntervalMenit) menit):"
+        $lblJudul.Location = New-Object System.Drawing.Point(16, 16)
+        $lblJudul.Size = New-Object System.Drawing.Size(328, 22)
+        $form.Controls.Add($lblJudul)
+
+        $numInterval = New-Object System.Windows.Forms.NumericUpDown
+        $numInterval.Location = New-Object System.Drawing.Point(16, 46)
+        $numInterval.Size = New-Object System.Drawing.Size(140, 28)
+        $numInterval.Minimum = $script:minIntervalMenit
+        $numInterval.Maximum = $script:maxIntervalMenit
+        $numInterval.DecimalPlaces = 0
+        $numInterval.Increment = 1
+        $numInterval.ThousandsSeparator = $false
+        $nilaiAwal = [Math]::Min($script:maxIntervalMenit, [Math]::Max($script:minIntervalMenit, [int]$script:intervalMenit))
+        $numInterval.Value = $nilaiAwal
+        $form.Controls.Add($numInterval)
+
+        $lblSatuan = New-Object System.Windows.Forms.Label
+        $lblSatuan.Text = "menit"
+        $lblSatuan.AutoSize = $true
+        $lblSatuan.Location = New-Object System.Drawing.Point(164, 49)
+        $form.Controls.Add($lblSatuan)
+
+        $lblInfo = New-Object System.Windows.Forms.Label
+        $lblInfo.Text = "Pengaturan disimpan otomatis ke config.json"
+        $lblInfo.ForeColor = [System.Drawing.Color]::DimGray
+        $lblInfo.Font = $hintFont
+        $lblInfo.Location = New-Object System.Drawing.Point(16, 80)
+        $lblInfo.Size = New-Object System.Drawing.Size(328, 20)
+        $form.Controls.Add($lblInfo)
+
+        $btnSimpan = New-Object System.Windows.Forms.Button
+        $btnSimpan.Text = "Simpan"
+        $btnSimpan.Location = New-Object System.Drawing.Point(166, 110)
+        $btnSimpan.Size = New-Object System.Drawing.Size(85, 30)
+        $btnSimpan.Add_Click({
+            $rawText = $numInterval.Text.Trim()
+            $parsed = 0
+            $valid = [int]::TryParse(
+                $rawText,
+                [System.Globalization.NumberStyles]::Integer,
+                [System.Globalization.CultureInfo]::InvariantCulture,
+                [ref]$parsed
+            )
+            if (-not $valid -or $parsed -lt $script:minIntervalMenit -or $parsed -gt $script:maxIntervalMenit) {
+                [System.Windows.Forms.MessageBox]::Show(
+                    "Masukkan angka bulat antara $($script:minIntervalMenit) sampai $($script:maxIntervalMenit) menit.",
+                    "Interval Tidak Valid",
+                    [System.Windows.Forms.MessageBoxButtons]::OK,
+                    [System.Windows.Forms.MessageBoxIcon]::Warning
+                ) | Out-Null
+                [void]$numInterval.Focus()
+                $numInterval.Select(0, $numInterval.Text.Length)
+                return
+            }
+            $form.Tag = $parsed
+            $form.DialogResult = [System.Windows.Forms.DialogResult]::OK
+            $form.Close()
+        })
+        $form.Controls.Add($btnSimpan)
+
+        $btnBatal = New-Object System.Windows.Forms.Button
+        $btnBatal.Text = "Batal"
+        $btnBatal.Location = New-Object System.Drawing.Point(259, 110)
+        $btnBatal.Size = New-Object System.Drawing.Size(85, 30)
+        $btnBatal.CausesValidation = $false
+        $btnBatal.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+        $form.Controls.Add($btnBatal)
+
+        $form.AcceptButton = $btnSimpan
+        $form.CancelButton = $btnBatal
+        $form.Add_Shown({
+            $form.Activate()
+            [void]$numInterval.Focus()
+            $numInterval.Select(0, $numInterval.Text.Length)
+        })
+
+        $script:dialogIntervalForm = $form
+        $dialogResult = $form.ShowDialog()
+        if ($dialogResult -eq [System.Windows.Forms.DialogResult]::OK -and $null -ne $form.Tag) {
+            return [int]$form.Tag
+        }
+        return $null
+    } finally {
+        $script:dialogIntervalForm = $null
+        $script:dialogIntervalTerbuka = $false
+        $form.Dispose()
+        $uiFont.Dispose()
+        $hintFont.Dispose()
+    }
+}
+
+$statusKonfig = if ($script:configDimuat) { "dimuat" } else { "default" }
 Write-Host "======================================================"
-Write-Host " Aplikasi Pencatat Timesheet (v2.0) berjalan..."
+Write-Host " Aplikasi Pencatat Timesheet (v2.1) berjalan..."
 Write-Host " Author : trims@duck.com"
 Write-Host " GitHub : https://github.com/buayaonline/Aktifitasku"
-Write-Host " Popup akan muncul setiap $intervalMenit menit."
+Write-Host " Popup akan muncul setiap $($script:intervalMenit) menit ($statusKonfig)."
 Write-Host " Log disimpan di: $logFile (Append mode)"
+Write-Host " Konfigurasi di : $configFile"
 Write-Host " Ikon aktif di System Tray (klik kanan untuk menu)."
 Write-Host "======================================================"
 
 $appContext = New-Object System.Windows.Forms.ApplicationContext
 
 $timer = New-Object System.Windows.Forms.Timer
-$timer.Interval = $intervalMenit * 60 * 1000
+$timer.Interval = $script:intervalMenit * 60 * 1000
 
 $notifyIcon = New-Object System.Windows.Forms.NotifyIcon
 $notifyIcon.Icon = $script:appIcon
-$notifyIcon.Text = "Aktifitasku v2.0 - Pencatat Timesheet"
+
+function Perbarui-TrayTooltip {
+    if ($null -eq $notifyIcon) { return }
+    $teks = if ($script:timerDijeda) {
+        "Aktifitasku v2.1 (Dijeda - $($script:intervalMenit) menit)"
+    } else {
+        "Aktifitasku v2.1 - Interval $($script:intervalMenit) menit"
+    }
+    if ($teks.Length -gt 63) {
+        $teks = $teks.Substring(0, 63)
+    }
+    $notifyIcon.Text = $teks
+}
+
+function Perbarui-MenuInterval {
+    if ($null -eq $script:menuInterval) { return }
+    $script:menuInterval.Text = "Ubah Interval ($($script:intervalMenit) menit)"
+
+    $cocokPreset = $false
+    foreach ($item in $script:menuIntervalPresetItems) {
+        $isAktif = ([int]$item.Tag -eq $script:intervalMenit)
+        $item.Checked = $isAktif
+        if ($isAktif) { $cocokPreset = $true }
+    }
+
+    if ($null -ne $script:menuIntervalKustom) {
+        if ($cocokPreset) {
+            $script:menuIntervalKustom.Text = "Kustom..."
+            $script:menuIntervalKustom.Checked = $false
+        } else {
+            $script:menuIntervalKustom.Text = "Kustom ($($script:intervalMenit) menit)..."
+            $script:menuIntervalKustom.Checked = $true
+        }
+    }
+}
+
+function Terapkan-Interval {
+    param([int]$MenitBaru)
+
+    if ($MenitBaru -lt $script:minIntervalMenit -or $MenitBaru -gt $script:maxIntervalMenit) {
+        return
+    }
+    if ($MenitBaru -eq $script:intervalMenit) {
+        return
+    }
+
+    $script:intervalMenit = $MenitBaru
+    $timer.Interval = $script:intervalMenit * 60 * 1000
+    Perbarui-MenuInterval
+    Perbarui-TrayTooltip
+    $tersimpan = Simpan-Konfigurasi
+
+    $jamSekarang = Get-Date -Format 'HH:mm:ss'
+    if ($script:popupTerbuka) {
+        Write-Host "[$jamSekarang] Interval diubah menjadi $($script:intervalMenit) menit. Akan berlaku setelah popup saat ini ditutup."
+        $pesanNotif = "Interval diubah menjadi $($script:intervalMenit) menit (berlaku setelah popup ditutup)."
+    } elseif ($script:timerDijeda) {
+        Write-Host "[$jamSekarang] Interval diubah menjadi $($script:intervalMenit) menit (timer masih dijeda)."
+        $pesanNotif = "Interval diubah menjadi $($script:intervalMenit) menit (timer masih dijeda)."
+    } else {
+        $timer.Stop()
+        $waktuBerikutnya = (Get-Date).AddMinutes($script:intervalMenit).ToString("HH:mm:ss")
+        Write-Host "[$jamSekarang] Interval diubah menjadi $($script:intervalMenit) menit. Popup selanjutnya sekitar pukul $waktuBerikutnya..."
+        $timer.Start()
+        $pesanNotif = "Interval diubah menjadi $($script:intervalMenit) menit. Popup selanjutnya sekitar pukul $waktuBerikutnya."
+    }
+
+    if (-not $tersimpan) {
+        $notifyIcon.ShowBalloonTip(
+            3000,
+            "Aktifitasku",
+            "Interval aktif $($script:intervalMenit) menit untuk sesi ini, tetapi gagal menyimpan ke config.json.",
+            [System.Windows.Forms.ToolTipIcon]::Warning
+        )
+    } elseif ($script:terminalTersembunyi) {
+        $notifyIcon.ShowBalloonTip(
+            2500,
+            "Aktifitasku",
+            $pesanNotif,
+            [System.Windows.Forms.ToolTipIcon]::Info
+        )
+    }
+}
+
+Perbarui-TrayTooltip
 $notifyIcon.Visible = $true
 
 $contextMenu = New-Object System.Windows.Forms.ContextMenuStrip
 $menuCatat = $contextMenu.Items.Add("Catat Aktifitas Sekarang")
 $menuJeda = $contextMenu.Items.Add("Jeda Timer")
+
+$script:menuInterval = New-Object System.Windows.Forms.ToolStripMenuItem("Ubah Interval")
+$script:menuIntervalPresetItems = @()
+foreach ($presetMenit in $script:intervalPresets) {
+    $itemPreset = New-Object System.Windows.Forms.ToolStripMenuItem("$presetMenit menit")
+    $itemPreset.Tag = [int]$presetMenit
+    $itemPreset.Add_Click({
+        param($sender, $e)
+        $nilai = if ($null -ne $sender) { [int]$sender.Tag } else { [int]$this.Tag }
+        Terapkan-Interval -MenitBaru $nilai
+    })
+    [void]$script:menuInterval.DropDownItems.Add($itemPreset)
+    $script:menuIntervalPresetItems += $itemPreset
+}
+[void]$script:menuInterval.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+$script:menuIntervalKustom = New-Object System.Windows.Forms.ToolStripMenuItem("Kustom...")
+$script:menuIntervalKustom.Add_Click({
+    $menitBaru = Tampilkan-DialogIntervalKustom
+    if ($null -ne $menitBaru) {
+        Terapkan-Interval -MenitBaru ([int]$menitBaru)
+    }
+})
+[void]$script:menuInterval.DropDownItems.Add($script:menuIntervalKustom)
+[void]$contextMenu.Items.Add($script:menuInterval)
+Perbarui-MenuInterval
+
 $menuRekap = $contextMenu.Items.Add("Buka Rekap Timesheet")
 $menuTerminal = $contextMenu.Items.Add($(if ($script:terminalTersembunyi) { "Tampilkan Terminal" } else { "Sembunyikan Terminal" }))
 $contextMenu.Items.Add("-") | Out-Null
@@ -724,7 +1015,7 @@ $menuKeluar = $contextMenu.Items.Add("Keluar")
 $notifyIcon.ContextMenuStrip = $contextMenu
 
 function Jalankan-SiklusPopup {
-    if ($script:popupTerbuka) { return }
+    if ($script:popupTerbuka -or $script:dialogIntervalTerbuka) { return }
     $script:popupTerbuka = $true
     $timer.Stop()
     try {
@@ -732,8 +1023,8 @@ function Jalankan-SiklusPopup {
     } finally {
         $script:popupTerbuka = $false
         if (-not $script:timerDijeda) {
-            $waktuBerikutnya = (Get-Date).AddMinutes($intervalMenit).ToString("HH:mm:ss")
-            Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Siklus $intervalMenit menit dimulai. Popup selanjutnya sekitar pukul $waktuBerikutnya..."
+            $waktuBerikutnya = (Get-Date).AddMinutes($script:intervalMenit).ToString("HH:mm:ss")
+            Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Siklus $($script:intervalMenit) menit dimulai. Popup selanjutnya sekitar pukul $waktuBerikutnya..."
             $timer.Start()
         }
     }
@@ -747,12 +1038,12 @@ $menuJeda.Add_Click({
     if ($script:timerDijeda) {
         $timer.Stop()
         $menuJeda.Text = "Lanjutkan Timer"
-        $notifyIcon.Text = "Aktifitasku v2.0 (Dijeda)"
+        Perbarui-TrayTooltip
         Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Timer dijeda."
     } else {
         $menuJeda.Text = "Jeda Timer"
-        $notifyIcon.Text = "Aktifitasku v2.0 - Pencatat Timesheet"
-        $waktuBerikutnya = (Get-Date).AddMinutes($intervalMenit).ToString("HH:mm:ss")
+        Perbarui-TrayTooltip
+        $waktuBerikutnya = (Get-Date).AddMinutes($script:intervalMenit).ToString("HH:mm:ss")
         Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Timer dilanjutkan. Popup selanjutnya sekitar pukul $waktuBerikutnya..."
         $timer.Start()
     }
@@ -767,26 +1058,25 @@ $menuTerminal.Add_Click({
 })
 
 $menuKeluar.Add_Click({
+    if ($null -ne $script:dialogIntervalForm -and -not $script:dialogIntervalForm.IsDisposed) {
+        $script:dialogIntervalForm.Close()
+    }
     if ($null -ne $script:rekapForm -and -not $script:rekapForm.IsDisposed) {
         $script:rekapForm.Close()
-        $script:rekapForm.Dispose()
     }
     $timer.Stop()
-    $timer.Dispose()
     $notifyIcon.Visible = $false
-    $notifyIcon.Dispose()
-    if ($null -ne $script:customAppIcon) { $script:customAppIcon.Dispose(); $script:customAppIcon = $null }
     $appContext.ExitThread()
 })
 
 if ($sembunyikanTerminal) {
     Set-TerminalVisible $false
-    $notifyIcon.ShowBalloonTip(3000, "Aktifitasku", "Berjalan di System Tray (interval $intervalMenit menit). Klik kanan ikon untuk menu.", [System.Windows.Forms.ToolTipIcon]::Info)
+    $notifyIcon.ShowBalloonTip(3000, "Aktifitasku", "Berjalan di System Tray (interval $($script:intervalMenit) menit). Klik kanan ikon untuk menu.", [System.Windows.Forms.ToolTipIcon]::Info)
 }
 
 $waktuMulai = (Get-Date).ToString("HH:mm:ss")
-$waktuBerikutnya = (Get-Date).AddMinutes($intervalMenit).ToString("HH:mm:ss")
-Write-Host "[$waktuMulai] Siklus perhitungan $intervalMenit menit dimulai."
+$waktuBerikutnya = (Get-Date).AddMinutes($script:intervalMenit).ToString("HH:mm:ss")
+Write-Host "[$waktuMulai] Siklus perhitungan $($script:intervalMenit) menit dimulai."
 Write-Host "           Popup selanjutnya diperkirakan muncul pukul $waktuBerikutnya..."
 Write-Host "------------------------------------------------------"
 
@@ -796,6 +1086,9 @@ $timer.Start()
 try {
     [System.Windows.Forms.Application]::Run($appContext)
 } finally {
+    if ($null -ne $script:dialogIntervalForm -and -not $script:dialogIntervalForm.IsDisposed) {
+        $script:dialogIntervalForm.Close()
+    }
     if ($null -ne $script:rekapForm -and -not $script:rekapForm.IsDisposed) {
         $script:rekapForm.Close()
         $script:rekapForm.Dispose()
@@ -804,5 +1097,6 @@ try {
     $timer.Dispose()
     $notifyIcon.Visible = $false
     $notifyIcon.Dispose()
+    if ($null -ne $contextMenu) { $contextMenu.Dispose() }
     if ($null -ne $script:customAppIcon) { $script:customAppIcon.Dispose(); $script:customAppIcon = $null }
 }
